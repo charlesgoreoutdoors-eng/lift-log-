@@ -31,14 +31,19 @@ h1{font-size:20px;margin:6px 0 12px;letter-spacing:.2px}
 .sess>header b{font-size:16px}
 .pill{font-size:12px;padding:3px 9px;border-radius:99px;color:#111;font-weight:600}
 .pill.A{background:var(--accA)}.pill.B{background:var(--accB)}
-.ex{display:flex;align-items:center;gap:10px;padding:11px 14px;border-bottom:1px solid var(--line)}
+.ex{padding:12px 14px;border-bottom:1px solid var(--line)}
 .ex:last-child{border-bottom:0}
-.ex .n{flex:1;min-width:0}
 .ex .n div{font-size:15px;line-height:1.25}
 .ex .n small{color:var(--mute);font-size:13px}
-.ex input{width:84px;padding:10px 8px;font-size:17px;text-align:center;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--text)}
-.ex input::placeholder{color:#6d6757}
-.ex .u{color:var(--mute);font-size:13px;width:18px}
+.sets{display:flex;gap:8px;margin-top:9px}
+.set{flex:1;min-width:0;display:block}
+.set span{display:block;font-size:11px;color:var(--mute);margin:0 0 3px 2px}
+.set input{width:100%;padding:10px 4px;font-size:17px;text-align:center;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--text)}
+.set input::placeholder{color:#6d6757}
+.note-in{width:100%;margin-top:8px;padding:7px 10px;font:inherit;font-size:14px;line-height:1.35;border-radius:10px;border:1px dashed var(--line);background:transparent;color:var(--text);resize:none;display:block;overflow:hidden}
+.note-in::placeholder{color:#6d6757}
+.note-in:focus{outline:none;border-style:solid;border-color:var(--acc)}
+.pnote{color:var(--mute);font-size:13px;font-style:italic;padding:0 0 5px}
 .hist{background:var(--card);border:1px solid var(--line);border-radius:14px;margin-bottom:14px;padding:12px 14px}
 .hist h3{margin:0 0 8px;font-size:15px}
 .hist .row{display:flex;justify-content:space-between;padding:5px 0;font-size:14px;border-top:1px solid var(--line)}
@@ -64,30 +69,43 @@ h1{font-size:20px;margin:6px 0 12px;letter-spacing:.2px}
 <script>
 const WORKOUTS = {
   A: [
-    {n:"Goblet squat or leg press", s:"3 × 8–10"},
-    {n:"Dumbbell or barbell bench press", s:"3 × 8–10"},
-    {n:"Seated cable row or 1-arm DB row", s:"3 × 10"},
-    {n:"Romanian deadlift (light)", s:"2 × 8"},
-    {n:"Plank", s:"2 × 30 sec", bw:true}
+    {n:"Goblet squat or leg press", s:"3 × 8–10", sets:3},
+    {n:"Dumbbell or barbell bench press", s:"3 × 8–10", sets:3},
+    {n:"Seated cable row or 1-arm DB row", s:"3 × 10", sets:3},
+    {n:"Romanian deadlift (light)", s:"2 × 8", sets:2},
+    {n:"Plank", s:"2 × 30 sec", sets:2, bw:true}
   ],
   B: [
-    {n:"Trap bar deadlift or DB RDL", s:"3 × 6–8"},
-    {n:"Overhead dumbbell press", s:"3 × 8"},
-    {n:"Lat pulldown (or assisted pull-up)", s:"3 × 10"},
-    {n:"Split squat or step-up", s:"2 × 8 per leg"},
-    {n:"Farmer's carry", s:"3 × 30–40 sec"}
+    {n:"Trap bar deadlift or DB RDL", s:"3 × 6–8", sets:3},
+    {n:"Overhead dumbbell press", s:"3 × 8", sets:3},
+    {n:"Lat pulldown (or assisted pull-up)", s:"3 × 10", sets:3},
+    {n:"Split squat or step-up", s:"2 × 8 per leg", sets:2},
+    {n:"Farmer's carry", s:"3 × 30–40 sec", sets:3}
   ]
 };
 // Week 1: A,B,A  ·  Week 2: B,A,B  ·  repeats
 const WEEKS = 4;
 const sessionsFor = w => (w % 2 === 1) ? ["A","B","A"] : ["B","A","B"];
 
-let state = {week:1, log:{}};      // log["w-s-i"] = "weight"
+let state = {week:1, log:{}, notes:{}};   // log["w-s-i-n"] = weight for set n · notes["w-s-i"] = text
 let tab = "log";
 const LS = "liftlog.v1";
 let saveTimer = null;
 
-function loadLocal(){ try{ const r = localStorage.getItem(LS); if(r) state = Object.assign(state, JSON.parse(r)); }catch(e){} if(state.week>4) state.week=4; if(state.week<1) state.week=1; }
+function loadLocal(){
+  try{ const r = localStorage.getItem(LS); if(r) state = Object.assign(state, JSON.parse(r)); }catch(e){}
+  if(!state.notes) state.notes = {};
+  if(state.week>WEEKS) state.week=WEEKS; if(state.week<1) state.week=1;
+  // migrate older single-weight entries ("w-s-i") onto every set of that exercise
+  Object.keys(state.log).forEach(k=>{
+    const p = k.split("-");
+    if(p.length===3){
+      const letter = sessionsFor(+p[0])[+p[1]], ex = WORKOUTS[letter] && WORKOUTS[letter][+p[2]];
+      if(ex){ for(let n=0;n<ex.sets;n++){ const nk=k+"-"+n; if(!state.log[nk]) state.log[nk]=state.log[k]; } }
+      delete state.log[k];
+    }
+  });
+}
 function saveLocal(){ try{ localStorage.setItem(LS, JSON.stringify(state)); }catch(e){} }
 function flash(t){ const el=document.getElementById("saved"); el.textContent=t; clearTimeout(flash.t); flash.t=setTimeout(()=>el.textContent="",1500); }
 
@@ -97,19 +115,21 @@ function persist(){
   saveTimer = setTimeout(()=>flash("Saved ✓"), 400);
 }
 
-function prevWeight(w, s, i, letter){
-  // most recent earlier logged weight for the same workout letter + exercise
+function prevWeight(w, s, i, n, letter){
+  // most recent earlier logged weight for the same workout letter, exercise and set number
   for(let ww=w; ww>=1; ww--){
     const ss = sessionsFor(ww);
     for(let k=(ww===w? s-1 : 2); k>=0; k--){
       if(ss[k]===letter){
-        const v = state.log[ww+"-"+k+"-"+i];
+        const v = state.log[ww+"-"+k+"-"+i+"-"+n];
         if(v) return v;
       }
     }
   }
   return "";
 }
+
+const esc = t => String(t).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/"/g,"&quot;");
 
 function renderLog(){
   const w = state.week, ss = sessionsFor(w);
@@ -118,10 +138,15 @@ function renderLog(){
     h += `<div class="sess"><header><b>Session ${s+1}</b><span class="pill ${letter}">Workout ${letter}</span></header>`;
     WORKOUTS[letter].forEach((ex,i)=>{
       const key = w+"-"+s+"-"+i;
-      const val = state.log[key] || "";
-      const ph = prevWeight(w,s,i,letter) || (ex.bw ? "BW" : "kg");
-      h += `<div class="ex"><div class="n"><div>${ex.n}</div><small>${ex.s}</small></div>
-        <input inputmode="decimal" data-k="${key}" value="${val}" placeholder="${ph}" aria-label="${ex.n} weight"><span class="u">kg</span></div>`;
+      let boxes = "";
+      for(let n=0;n<ex.sets;n++){
+        const val = state.log[key+"-"+n] || "";
+        const ph = prevWeight(w,s,i,n,letter) || (ex.bw ? "BW" : "kg");
+        boxes += `<label class="set"><span>Set ${n+1}</span><input inputmode="decimal" data-k="${key}-${n}" value="${esc(val)}" placeholder="${esc(ph)}" aria-label="${esc(ex.n)} set ${n+1} weight"></label>`;
+      }
+      h += `<div class="ex"><div class="n"><div>${ex.n}</div><small>${ex.s} · kg</small></div>
+        <div class="sets">${boxes}</div>
+        <textarea class="note-in" rows="1" data-note="${key}" placeholder="Add a note…" aria-label="${esc(ex.n)} note">${esc(state.notes[key]||"")}</textarea></div>`;
     });
     h += `</div>`;
   });
@@ -134,17 +159,21 @@ function renderProg(){
     h += `<div class="hist"><h3><span class="pill ${letter}">Workout ${letter}</span></h3>`;
     WORKOUTS[letter].forEach((ex,i)=>{
       const rows = [];
-      const maxW = WEEKS;
-      for(let w=1; w<=maxW; w++){
+      for(let w=1; w<=WEEKS; w++){
         sessionsFor(w).forEach((l,s)=>{
           if(l!==letter) return;
-          const v = state.log[w+"-"+s+"-"+i];
-          if(v) rows.push([w,v]);
+          const sets = [];
+          for(let n=0;n<ex.sets;n++) sets.push(state.log[w+"-"+s+"-"+i+"-"+n] || "–");
+          const note = state.notes[w+"-"+s+"-"+i];
+          if(sets.some(x=>x!=="–") || note) rows.push([w,sets,note]);
         });
       }
       h += `<div style="margin:10px 0 4px;font-size:14px">${ex.n}</div>`;
       if(!rows.length) h += `<div class="empty">No entries yet</div>`;
-      else rows.slice(-6).forEach(r=> h += `<div class="row"><span>Week ${r[0]}</span><span>${r[1]} kg</span></div>`);
+      else rows.slice(-6).forEach(r=>{
+        h += `<div class="row"><span>Week ${r[0]}</span><span>${r[1].join(" / ")} kg</span></div>`;
+        if(r[2]) h += `<div class="pnote">${esc(r[2])}</div>`;
+      });
     });
     h += `</div>`;
   });
@@ -164,6 +193,15 @@ function render(){
         const k = inp.dataset.k, val = inp.value.replace(",",".").trim();
         if(val) state.log[k] = val; else delete state.log[k];
         persist();
+      });
+    });
+    const grow = t => { t.style.height="auto"; t.style.height=Math.min(t.scrollHeight,120)+"px"; };
+    v.querySelectorAll("textarea[data-note]").forEach(t=>{
+      grow(t);
+      t.addEventListener("input", ()=>{
+        const k = t.dataset.note, val = t.value;
+        if(val.trim()) state.notes[k] = val; else delete state.notes[k];
+        grow(t); persist();
       });
     });
   }
